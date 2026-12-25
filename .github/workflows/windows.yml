@@ -1,4 +1,4 @@
-name: Original Windows apps
+name: FACRECOGNATION SQLite
 on:
   push:
     paths: ['*.py', '.github/workflows/windows.yml']
@@ -12,8 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - source: face_reco_
-            app: Face_Aiman_v1
           - source: FACRECOGNATION
             app: FACRECOGNATION
     steps:
@@ -25,19 +23,14 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install 'setuptools<81' pyinstaller==6.15.0 numpy==1.26.4 opencv-contrib-python==4.11.0.86 Pillow==11.3.0
-          if ('${{ matrix.app }}' -eq 'Face_Aiman_v1') {
-            python -m pip install dlib-bin click face-recognition-models==0.3.0
-            python -m pip install --no-deps face-recognition==1.3.0
-          } else {
-            python -m pip install mysql-connector-python==9.3.0
-          }
+      - name: Verify fresh SQLite database and repeat startup
+        run: python -c "import local_store as db; db.initialize(); db.initialize(); assert db.DATABASE.is_file(); assert not db.profiles()"
       - name: Test original GUI
         run: python ${{ matrix.source }}.py --smoke-test
       - name: Package
         shell: pwsh
         run: |
           $extra = @()
-          if ('${{ matrix.app }}' -eq 'Face_Aiman_v1') { $extra += @('--collect-data','face_recognition_models') }
           python -m PyInstaller --clean --noconfirm --onefile --windowed --collect-data cv2 --name ${{ matrix.app }} @extra ${{ matrix.source }}.py
       - name: Test executable
         shell: pwsh
@@ -59,12 +52,12 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           merge-multiple: true
-      - name: Publish both tested apps
+      - name: Publish SQLite build
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REVISION: ${{ github.sha }}
         run: |
-          if gh release view v1.0.0 >/dev/null 2>&1; then exit 0; fi
+          if gh release view v1.1.0 >/dev/null 2>&1; then exit 0; fi
           sha256sum *.exe > SHA256SUMS.txt
-          gh release create v1.0.0 *.exe SHA256SUMS.txt --target "$REVISION" --title 'Original face recognition apps' --notes 'Windows x64. Face_Aiman_v1 uses face_recognition. FACRECOGNATION needs a local MySQL database. See the README.'
+          gh release create v1.1.0 *.exe SHA256SUMS.txt --target "$REVISION" --title 'FACRECOGNATION 1.1.0 - SQLite' --notes 'Windows x64. FACRECOGNATION creates a local SQLite database and loads existing local photos. No MySQL setup.'
