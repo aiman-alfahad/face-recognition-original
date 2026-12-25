@@ -10,28 +10,11 @@ Run Face_Aiman_v1.exe. Enter a name and camera port (usually 0). Select **Genera
 
 ## FACE_RECOGNATION_APP — FACRECOGNATION.py
 
-Install MySQL and create a database and table as an administrator. Grant a dedicated local user SELECT and INSERT on the table. Do not use a root account in the app.
+Download [FACRECOGNATION.exe v1.1](https://github.com/aiman-alfahad/face-recognition-original/releases/download/v1.1.0/FACRECOGNATION.exe). The app creates profiles.sqlite3 in %LOCALAPPDATA%/FaceRecognitionOriginal/FACE_RECOGNATION_APP on startup. SQLite stores the profiles and JPEG samples locally. No server or credentials are needed.
 
-~~~sql
-CREATE DATABASE IF NOT EXISTS face_recognition CHARACTER SET utf8mb4;
-USE face_recognition;
-CREATE TABLE IF NOT EXISTS my_table (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(100) NOT NULL,
-  age INT NOT NULL,
-  address VARCHAR(255) NOT NULL
-);
-~~~
+If the original D:\programation\FACE_RECOGNATION 2 folder is present, the app reads its artwork and imports user.1.*.jpg once from FACE_RECOGNATION_APP2 or FACE_RECOGNATION_APP. Set FACE_ORIGINAL_DIR to a different source directory if needed. The imported profile is named Aiman by default. Select the profile and use **Update profile** to edit its details. The classifier trains automatically after import. A fresh installation starts empty.
 
-Set FACE_DB_USER and FACE_DB_PASSWORD in the environment before starting FACRECOGNATION.exe. FACE_DB_HOST and FACE_DB_NAME default to localhost and face_recognition. The default username is faceapp. For example, in PowerShell:
-
-~~~powershell
-$env:FACE_DB_USER = 'faceapp'
-$env:FACE_DB_PASSWORD = Read-Host 'MySQL password' -MaskInput
-.\FACRECOGNATION.exe
-~~~
-
-Fill in **Name**, **Age** and **Address**. Click **Generate dataset** for up to 200 samples from camera 0. Press Enter to finish early or Esc to cancel. Click **Training** to build classifier.xml, then **Predict face from live video**. Enter or Esc stops recognition. The app displays personal details on screen. Use only with consent. Samples and classifier are in %LOCALAPPDATA%/FaceRecognitionOriginal/FACE_RECOGNATION_APP.
+Fill in **Name**, **Age** and **Address**. Click **Generate dataset** for up to 200 samples from camera 0. Press Enter to finish early or Esc to cancel. Click **Training** to build classifier.xml, then **Predict face from live video**. Enter or Esc stops recognition. The app displays personal details on screen. Use only with consent. The database and classifier are in %LOCALAPPDATA%/FaceRecognitionOriginal/FACE_RECOGNATION_APP.
 
 ## Python and packaging
 
@@ -52,14 +35,13 @@ python face_reco_.py
 For the second app:
 
 ~~~sh
-python -m pip install mysql-connector-python==9.3.0
 python FACRECOGNATION.py
 ~~~
 
-To restore the original artwork when running Python, place 1.png and 1.ico or log.png, f1.jpeg and mg3.png next to the corresponding script. Without these optional files, the apps use a text header. The public builds do not contain the personal artwork. Recognition thresholds are experimental and neither app verifies liveness. Do not use them for access control.
+The original artwork is read from the local source folder. Recognition thresholds are experimental and neither app verifies liveness. Do not use them for access control.
 
 ## التشغيل بالعربي
 
 النسخة الأولى **Face_Aiman_v1** تحفظ صورة باسم الشخص. اختَر رقم الكاميرا واكتب الاسم ثم اضغط Generate dataset وبعدها Predict face. اضغط Esc للخروج.
 
-النسخة الثانية **FACRECOGNATION** تحتاج MySQL. أنشئ الجدول بالأوامر أعلاه واضبط اسم المستخدم وكلمة المرور في متغيرات البيئة. أدخل الاسم والعمر والعنوان واضغط Generate dataset ثم Training ثم Predict face from live video. اضغط Enter لإنهاء التسجيل أو Esc لإلغائه. الصور والبيانات تبقى محليًا. استخدم التطبيق بموافقة المشاركين فقط.
+النسخة الثانية **FACRECOGNATION** تنشئ قاعدة SQLite محلية تلقائيًا. عند وجود مجلد المشروع الأصلي، تظهر صور الواجهة وتُستورد صور التدريب مرة واحدة. اختَر الحساب واضغط Update profile لتعديل البيانات. لتسجيل شخص جديد، أدخل الاسم والعمر والعنوان واضغط Generate dataset ثم Training ثم Predict face from live video. اضغط Enter لإنهاء التسجيل أو Esc لإلغائه. الصور والبيانات تبقى محليًا. استخدم التطبيق بموافقة المشاركين فقط.
