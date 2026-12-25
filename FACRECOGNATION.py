@@ -1,43 +1,36 @@
-"""FACRECOGNATION — Aiman Al-Fahad, original MySQL and LBPH application."""
-import os
+"""FACRECOGNATION — Aiman Al-Fahad, original SQLite and LBPH application."""
+import sqlite3
 import sys
 import tkinter as tk
-from contextlib import closing
+from tkinter import ttk
 from tkinter import messagebox
 
 import cv2
-import mysql.connector
+import local_store as store
 import numpy as np
 from PIL import Image, ImageTk
 
-from common import ASSETS, HOME, action, camera, cascade, frame, header, info
+from common import ASSETS, action, camera, cascade, frame, header, info
 
-FOLDER = HOME / 'FACE_RECOGNATION_APP'
-DATA = FOLDER / 'data'
-MODEL = FOLDER / 'classifier.xml'
-
-
-def connect():
-    return mysql.connector.connect(host=os.getenv('FACE_DB_HOST', 'localhost'),
-        user=os.getenv('FACE_DB_USER', 'faceapp'), password=os.getenv('FACE_DB_PASSWORD', ''),
-        database=os.getenv('FACE_DB_NAME', 'face_recognition'), connection_timeout=5)
+MODEL = store.MODEL
 
 
 def train_classifier():
     faces, ids = [], []
-    for path in sorted(DATA.glob('user.*.*.jpg')):
-        parts = path.name.split('.')
-        if len(parts) != 4 or not parts[1].isdigit() or not parts[2].isdigit():
-            continue
-        img = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-        if img is not None:
-            faces.append(cv2.resize(img, (200, 200)))
-            ids.append(int(parts[1]))
+    for key, image in store.training_data():
+        img = cv2.imdecode(np.frombuffer(image, np.uint8), cv2.IMREAD_GRAYSCALE)
+        if img is None:
+            raise ValueError('Unreadable training image.')
+        faces.append(cv2.resize(img, (200, 200)))
+        ids.append(key)
     if not faces:
         raise ValueError('Generate a dataset before training.')
     clf = cv2.face.LBPHFaceRecognizer_create()
     clf.train(faces, np.array(ids, dtype=np.int32))
-    clf.write(str(MODEL))
+    temporary = MODEL.with_suffix('.tmp.xml')
+    clf.write(str(temporary))
+    temporary.replace(MODEL)
+    store.mark_trained()
     messagebox.showinfo('Result', 'Model training completed.')
 
 
@@ -71,36 +64,19 @@ def generate_dataset():
         cv2.destroyAllWindows()
     if not faces:
         raise ValueError('No face captured.')
-    with closing(connect()) as db, closing(db.cursor()) as cursor:
-        cursor.execute('INSERT INTO my_table(name,age,address) VALUES (%s,%s,%s)', (name, int(age), address))
-        user_id = cursor.lastrowid
-        saved = []
-        try:
-            for index, face in enumerate(faces, 1):
-                path = DATA / f'user.{user_id}.{index}.jpg'
-                if path.exists():
-                    raise ValueError('Existing dataset ID. Check your database and data folder.')
-                saved.append(path)
-                if not cv2.imwrite(str(path), face):
-                    raise ValueError('Unable to save a sample.')
-            db.commit()
-        except Exception:
-            db.rollback()
-            for path in saved:
-                path.unlink(missing_ok=True)
-            raise
+    samples = [cv2.imencode('.jpg', face)[1].tobytes() for face in faces]
+    store.save_profile(name, int(age), address, samples)
+    refresh_profiles()
     messagebox.showinfo('Result', 'Generating dataset is completed. Click Training.')
 
 
 def detect_face():
-    if not MODEL.is_file():
+    if store.needs_training():
         raise ValueError('Train the model first.')
     clf = cv2.face.LBPHFaceRecognizer_create()
     clf.read(str(MODEL))
     faceCascade = cascade()
-    with closing(connect()) as db, closing(db.cursor()) as cursor:
-        cursor.execute('SELECT id, name, age, address FROM my_table')
-        users = {row[0]: row[1:] for row in cursor}
+    users = {row[0]: row[1:] for row in store.profiles()}
     video_capture = camera(0)
     try:
         while True:
@@ -113,7 +89,11 @@ def detect_face():
                 text = 'UNKNOWN'
                 if confidence > 70 and user_id in users:
                     name, age, address = users[user_id]
-                    text = f'Name:{name} AGE:{age} Address:{address}'
+                    text = f'Name:{name}'
+                    if age is not None:
+                        text += f' AGE:{age}'
+                    if address:
+                        text += f' Address:{address}'
                 cv2.rectangle(img, (x,y), (x+w,y+h), (255,255,255), 2)
                 cv2.putText(img, text, (x,max(20,y-5)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255,255,255), 1, cv2.LINE_AA)
             cv2.imshow('face Detection', img)
@@ -133,17 +113,52 @@ def db_action(callback):
     def run():
         try:
             callback()
-        except mysql.connector.Error as error:
-            messagebox.showerror('MySQL', str(error))
+        except sqlite3.Error as error:
+            messagebox.showerror('SQLite', str(error))
     return action(run)
 
 
+def refresh_profiles():
+    global rows
+    rows = store.profiles()
+    saved_profiles.config(values=[f'{key} - {name}' for key, name, _, _ in rows])
+    if rows:
+        saved_profiles.current(0)
+        select_profile()
+
+
+def select_profile(event=None):
+    index = saved_profiles.current()
+    if index < 0:
+        return
+    for field, value in zip((t1, t2, t3), rows[index][1:]):
+        field.delete(0, 'end')
+        field.insert(0, '' if value is None else str(value))
+
+
+def update_profile():
+    index = saved_profiles.current()
+    name, age, address = (field.get().strip() for field in (t1, t2, t3))
+    if index < 0 or not name or (age and (not age.isdecimal() or int(age) > 120)):
+        raise ValueError('Select a profile and enter a valid name and age.')
+    store.update_profile(rows[index][0], name, int(age) if age else None, address or None)
+    refresh_profiles()
+    saved_profiles.current(index)
+    select_profile()
+    messagebox.showinfo('Result', 'Profile updated.')
+
+
 if __name__ == '__main__':
-    DATA.mkdir(parents=True, exist_ok=True)
+    store.initialize()
+    assets = store.original_folder() or ASSETS
     window = tk.Tk()
     window.title('Face Recognition system')
     window.resizable(0,0)
-    header(window, 'log.png', 115)
+    if (assets / 'log.png').is_file():
+        window.photo = ImageTk.PhotoImage(Image.open(assets / 'log.png'))
+        tk.Button(window, image=window.photo).place(x=5, y=0)
+    else:
+        header(window, 'log.png', 115)
     canvas0 = tk.Canvas(window, width=690, height=118, bg='lavender')
     canvas0.place(x=205, y=0)
     canvas0.create_text(300, 50, text='Face Recognition system', fill='black', font=('Algerian',30))
@@ -156,6 +171,11 @@ if __name__ == '__main__':
         field.place(x=150, y=y+5)
         fields.append(field)
     t1, t2, t3 = fields
+    saved_profiles = ttk.Combobox(canvas1, state='readonly', width=28)
+    saved_profiles.place(x=10, y=145)
+    saved_profiles.bind('<<ComboboxSelected>>', select_profile)
+    tk.Button(canvas1, text='Update profile', command=db_action(update_profile)).place(x=220, y=141)
+    refresh_profiles()
     for label, callback, x in [('Training', train_classifier, 10), ('Generate dataset', generate_dataset, 175)]:
         tk.Button(canvas1, text=label, font=('Algerian',20), bg='silver', fg='black',
                   command=db_action(callback)).place(x=x,y=180)
@@ -165,10 +185,13 @@ if __name__ == '__main__':
               bg='silver', fg='black', command=db_action(detect_face)).place(x=5, y=0)
     window.pictures = []
     for filename, x, y in [('f1.jpeg', 5, 430), ('mg3.png', 515, 120)]:
-        if (ASSETS / filename).is_file():
-            photo = ImageTk.PhotoImage(Image.open(ASSETS / filename))
+        if (assets / filename).is_file():
+            photo = ImageTk.PhotoImage(Image.open(assets / filename))
             window.pictures.append(photo)
-            tk.Button(window, image=photo).place(x=x, y=y)
+            if filename == 'f1.jpeg':
+                tk.Button(window, image=photo, width=500, height=250).place(x=x, y=y)
+            else:
+                tk.Button(window, image=photo).place(x=x, y=y)
     tk.Button(window, text='informations', width=22, height=3, font=('Algerian',20),
               bg='silver', fg='black', command=NEW).place(x=515, y=578)
     window.geometry('900x690')
@@ -176,6 +199,9 @@ if __name__ == '__main__':
         window.update()
         cascade()
         cv2.face.LBPHFaceRecognizer_create()
+        store.initialize()
         window.destroy()
     else:
+        if store.needs_training() and store.training_data():
+            window.after(100, db_action(train_classifier))
         window.mainloop()
