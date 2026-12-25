@@ -14,6 +14,8 @@ jobs:
         include:
           - source: face_reco_
             app: Face_Aiman_v1
+          - source: FACRECOGNATION
+            app: FACRECOGNATION
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -48,3 +50,21 @@ jobs:
           name: ${{ matrix.app }}
           path: dist/${{ matrix.app }}.exe
           if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          merge-multiple: true
+      - name: Publish both tested apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REVISION: ${{ github.sha }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then exit 0; fi
+          sha256sum *.exe > SHA256SUMS.txt
+          gh release create v1.0.0 *.exe SHA256SUMS.txt --target "$REVISION" --title 'Original face recognition apps' --notes 'Windows x64. Face_Aiman_v1 uses face_recognition. FACRECOGNATION needs a local MySQL database. See the README.'
