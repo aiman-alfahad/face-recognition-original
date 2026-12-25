@@ -1,4 +1,4 @@
-# Original Face Recognition Systems | مشاريع أيمن الفهد الأصلية
+# Original Face Recognition Systems | 
 
 [Windows releases](https://github.com/aiman-alfahad/face-recognition-original/releases) · [Separate redesigned desktop app](https://github.com/aiman-alfahad/face-recognition-desktop)
 
